@@ -25,7 +25,7 @@ class ApplicationFlowTest extends TestCase
     {
         parent::setUp();
 
-        RateLimiter::clear('guest-register:'.AnonymousClient::fingerprint());
+        RateLimiter::clear('guest-register:network:'.AnonymousClient::networkFingerprint());
         app(ChatHistory::class)->clear();
     }
 
@@ -56,6 +56,17 @@ class ApplicationFlowTest extends TestCase
     public function test_readiness_endpoint_checks_database_and_cache(): void
     {
         $this->getJson('/ready')
+            ->assertOk()
+            ->assertExactJson(['ok' => true]);
+    }
+
+    public function test_readiness_details_are_private(): void
+    {
+        config(['health.details_token' => 'secret-health-token']);
+
+        $this->getJson('/ready/details')->assertForbidden();
+        $this->withToken('secret-health-token')
+            ->getJson('/ready/details')
             ->assertOk()
             ->assertJson([
                 'ok' => true,
@@ -160,6 +171,22 @@ class ApplicationFlowTest extends TestCase
         $this->assertNotSame(DisplayNameNormalizer::normalize('علي'), $created->normalized_name);
     }
 
+
+    public function test_display_name_normalization_removes_arabic_diacritics_and_tatweel(): void
+    {
+        $this->assertSame('علی', DisplayNameNormalizer::normalize('عَـلِي'));
+    }
+
+    public function test_registration_rejects_cyrillic_confusable_names(): void
+    {
+        $component = Livewire::test(RegisterPage::class)
+            ->set('display_name', 'раураl');
+
+        $this->travel(2)->seconds();
+        $component->call('submit')->assertHasErrors(['display_name']);
+        $this->assertDatabaseCount('users', 0);
+    }
+
     public function test_registration_honeypot_rejects_bot_submission(): void
     {
         $component = Livewire::test(RegisterPage::class)
@@ -174,17 +201,16 @@ class ApplicationFlowTest extends TestCase
         $this->assertDatabaseCount('users', 0);
     }
 
-    public function test_registration_is_rate_limited_per_anonymous_client(): void
+    public function test_registration_is_rate_limited_by_network_as_a_secondary_guard(): void
     {
-        $key = 'guest-register:'.AnonymousClient::fingerprint();
+        config(['chat.register_network_attempts' => 2]);
+        $key = 'guest-register:network:'.AnonymousClient::networkFingerprint();
         RateLimiter::clear($key);
-
-        for ($index = 0; $index < 5; $index++) {
-            RateLimiter::hit($key, 600);
-        }
+        RateLimiter::hit($key, 600);
+        RateLimiter::hit($key, 600);
 
         $component = Livewire::test(RegisterPage::class)
-            ->set('display_name', 'Guest Six');
+            ->set('display_name', 'Guest Three');
 
         $this->travel(2)->seconds();
 
@@ -236,9 +262,9 @@ class ApplicationFlowTest extends TestCase
         Event::fake([ChatMessageSent::class]);
         $user = User::factory()->create();
         $userKey = 'chat-message:user:'.$user->id;
-        $clientKey = 'chat-message:client:'.AnonymousClient::fingerprint();
+        $networkKey = 'chat-message:network:'.AnonymousClient::networkFingerprint();
         RateLimiter::clear($userKey);
-        RateLimiter::clear($clientKey);
+        RateLimiter::clear($networkKey);
 
         $component = Livewire::actingAs($user)->test(LobbyPage::class);
 
@@ -298,20 +324,55 @@ class ApplicationFlowTest extends TestCase
         $this->assertDatabaseMissing('users', ['id' => $neverSeen->id]);
     }
 
-    public function test_chat_history_has_a_short_ttl(): void
+    public function test_chat_history_enforces_ttl_per_message_instead_of_extending_old_messages(): void
     {
         config(['chat.history_ttl_minutes' => 1]);
+        $history = app(ChatHistory::class);
 
-        app(ChatHistory::class)->push([
+        $history->push([
             'message_id' => '12345678-1234-1234-1234-123456789abc',
             'user' => ['uuid' => '12345678-1234-1234-1234-123456789abc', 'display_name' => 'Test'],
-            'message' => 'hello',
+            'message' => 'old',
             'sent_at' => now()->toIso8601String(),
         ]);
 
-        $this->assertCount(1, app(ChatHistory::class)->recent());
-        $this->travel(2)->minutes();
-        $this->assertSame([], app(ChatHistory::class)->recent());
+        $this->travel(50)->seconds();
+        $history->push([
+            'message_id' => '22345678-1234-1234-1234-123456789abc',
+            'user' => ['uuid' => '22345678-1234-1234-1234-123456789abc', 'display_name' => 'Test 2'],
+            'message' => 'new',
+            'sent_at' => now()->toIso8601String(),
+        ]);
+
+        $this->travel(20)->seconds();
+        $messages = $history->recent();
+
+        $this->assertCount(1, $messages);
+        $this->assertSame('new', $messages[0]['message']);
+    }
+
+    public function test_cache_disallows_arbitrary_serializable_classes(): void
+    {
+        $this->assertFalse(config('cache.serializable_classes'));
+    }
+
+    public function test_reverb_origins_are_hostnames_and_backend_endpoint_is_separate(): void
+    {
+        $origins = config('reverb.apps.apps.0.allowed_origins');
+        foreach ($origins as $origin) {
+            $this->assertStringNotContainsString('://', $origin);
+            $this->assertStringNotContainsString(':8000', $origin);
+        }
+
+        config([
+            'broadcasting.connections.reverb.options.host' => 'reverb',
+            'reverb.apps.apps.0.options.host' => 'localhost',
+        ]);
+
+        $this->assertSame('reverb', config('broadcasting.connections.reverb.options.host'));
+        $this->assertSame('localhost', config('reverb.apps.apps.0.options.host'));
+        $this->assertSame('none', config('reverb.apps.apps.0.accept_client_events_from'));
+        $this->assertTrue((bool) config('reverb.apps.apps.0.rate_limiting.enabled'));
     }
 
     public function test_chat_template_uses_text_content_deduplication_heartbeat_and_dom_cap(): void
@@ -327,4 +388,28 @@ class ApplicationFlowTest extends TestCase
         $this->assertStringContainsString('formatMessageTime', $template);
         $this->assertStringNotContainsString('data:image/svg+xml;base64,', $template);
     }
+
+    public function test_recent_broadcast_failure_marks_readiness_unhealthy_until_a_later_success(): void
+    {
+        config([
+            'health.check_reverb' => false,
+            'health.check_worker' => false,
+            'health.check_scheduler' => false,
+            'health.check_broadcast_queue' => true,
+            'health.broadcast_failure_window_seconds' => 300,
+        ]);
+
+        Cache::put('health:broadcast:last_failure', now()->getTimestamp(), now()->addDay());
+
+        $this->getJson('/ready')
+            ->assertStatus(503)
+            ->assertExactJson(['ok' => false]);
+
+        Cache::put('health:broadcast:last_success', now()->getTimestamp(), now()->addDay());
+
+        $this->getJson('/ready')
+            ->assertOk()
+            ->assertExactJson(['ok' => true]);
+    }
+
 }

@@ -7,7 +7,7 @@
     <meta name="author" content="Milad Jafari Gavzan">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <meta name="robots" content="noindex,nofollow,noarchive">
-    <title>{{ $title ?? 'LarvelC Chat' }}</title>
+    <title>{{ $title ?? 'Laravel chat Chat' }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
 <body>

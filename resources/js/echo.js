@@ -4,6 +4,7 @@ import Pusher from 'pusher-js';
 window.Pusher = Pusher;
 
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') ?? '';
+const reverbPath = String(import.meta.env.VITE_REVERB_PATH ?? '').trim().replace(/^\/+|\/+$/g, '');
 
 window.Echo = new Echo({
     broadcaster: 'reverb',
@@ -11,6 +12,7 @@ window.Echo = new Echo({
     wsHost: import.meta.env.VITE_REVERB_HOST,
     wsPort: Number(import.meta.env.VITE_REVERB_PORT ?? 80),
     wssPort: Number(import.meta.env.VITE_REVERB_PORT ?? 443),
+    wsPath: reverbPath ? `/${reverbPath}` : '',
     forceTLS: (import.meta.env.VITE_REVERB_SCHEME ?? 'https') === 'https',
     enabledTransports: ['ws', 'wss'],
     authEndpoint: '/broadcasting/auth',

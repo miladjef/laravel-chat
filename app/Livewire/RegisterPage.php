@@ -43,25 +43,30 @@ class RegisterPage extends Component
             ]);
         }
 
-        $rateLimitKey = 'guest-register:'.AnonymousClient::fingerprint();
+        $baseName = preg_replace('/\s+/u', ' ', trim($this->display_name)) ?: '';
 
-        if (RateLimiter::tooManyAttempts($rateLimitKey, 5)) {
+        validator(
+            ['display_name' => $baseName],
+            ['display_name' => ['required', 'string', 'min:3', 'max:16', 'regex:/^[\p{Latin}\p{Arabic}\p{N}_\-\s\x{200C}\x{200D}]+$/u']],
+            [
+                'display_name.regex' => 'نام نمایشی فقط شامل حروف فارسی یا لاتین، عدد، فاصله، خط تیره و زیرخط باشد.',
+            ]
+        )->validate();
+
+        $sessionKey = 'guest-register:session:'.AnonymousClient::sessionFingerprint();
+        $networkKey = 'guest-register:network:'.AnonymousClient::networkFingerprint();
+        $sessionAttempts = max(1, (int) config('chat.register_session_attempts', 3));
+        $networkAttempts = max($sessionAttempts, (int) config('chat.register_network_attempts', 30));
+        $decaySeconds = max(1, (int) config('chat.register_decay_seconds', 600));
+
+        if (RateLimiter::tooManyAttempts($sessionKey, $sessionAttempts) || RateLimiter::tooManyAttempts($networkKey, $networkAttempts)) {
             throw ValidationException::withMessages([
                 'display_name' => 'تعداد ورودهای جدید زیاد است. چند دقیقه بعد دوباره تلاش کن.',
             ]);
         }
 
-        RateLimiter::hit($rateLimitKey, 600);
-
-        $baseName = preg_replace('/\s+/u', ' ', trim($this->display_name)) ?: '';
-
-        validator(
-            ['display_name' => $baseName],
-            ['display_name' => ['required', 'string', 'min:3', 'max:16', 'regex:/^[\p{L}\p{N}_\-\s\x{200C}\x{200D}]+$/u']],
-            [
-                'display_name.regex' => 'نام نمایشی شامل نویسه نامعتبر است.',
-            ]
-        )->validate();
+        RateLimiter::hit($sessionKey, $decaySeconds);
+        RateLimiter::hit($networkKey, $decaySeconds);
 
         $normalizedBase = DisplayNameNormalizer::normalize($baseName);
         $user = null;

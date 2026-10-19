@@ -62,9 +62,12 @@ class LobbyPage extends Component
         $message = trim(preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', $message) ?? '');
 
         $userKey = 'chat-message:user:'.$user->id;
-        $clientKey = 'chat-message:client:'.AnonymousClient::fingerprint();
+        $networkKey = 'chat-message:network:'.AnonymousClient::networkFingerprint();
+        $userAttempts = max(1, (int) config('chat.message_user_attempts', 8));
+        $networkAttempts = max($userAttempts, (int) config('chat.message_network_attempts', 100));
+        $decaySeconds = max(1, (int) config('chat.message_decay_seconds', 10));
 
-        if (RateLimiter::tooManyAttempts($userKey, 8) || RateLimiter::tooManyAttempts($clientKey, 20)) {
+        if (RateLimiter::tooManyAttempts($userKey, $userAttempts) || RateLimiter::tooManyAttempts($networkKey, $networkAttempts)) {
             throw ValidationException::withMessages([
                 'message' => 'تعداد پیام‌ها زیاد است. چند ثانیه بعد دوباره ارسال کن.',
             ]);
@@ -79,8 +82,8 @@ class LobbyPage extends Component
             ]
         )->validate();
 
-        RateLimiter::hit($userKey, 10);
-        RateLimiter::hit($clientKey, 10);
+        RateLimiter::hit($userKey, $decaySeconds);
+        RateLimiter::hit($networkKey, $decaySeconds);
 
         $event = ChatMessageSent::fromUser($user, $message);
         $payload = $event->broadcastWith();

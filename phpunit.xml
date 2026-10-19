@@ -34,5 +34,9 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <env name="HEALTH_CHECK_REVERB" value="false"/>
+        <env name="HEALTH_CHECK_WORKER" value="false"/>
+        <env name="HEALTH_CHECK_SCHEDULER" value="false"/>
+        <env name="HEALTH_CHECK_BROADCAST_QUEUE" value="false"/>
     </php>
 </phpunit>

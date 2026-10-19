@@ -1,4 +1,4 @@
-x-LarvelC-app: &LarvelC-app
+x-Laravel chat-app: &Laravel chat-app
     build:
         context: ./vendor/laravel/sail/runtimes/8.3
         dockerfile: Dockerfile
@@ -7,13 +7,13 @@ x-LarvelC-app: &LarvelC-app
     image: sail-8.3/app
     extra_hosts:
         - 'host.docker.internal:host-gateway'
-    environment: &LarvelC-environment
+    environment: &Laravel chat-environment
         WWWUSER: '${WWWUSER:-1000}'
         LARAVEL_SAIL: 1
         DB_CONNECTION: mysql
         DB_HOST: mysql
         DB_PORT: 3306
-        DB_DATABASE: '${DB_DATABASE:-LarvelC}'
+        DB_DATABASE: '${DB_DATABASE:-Laravel chat}'
         DB_USERNAME: '${DB_USERNAME:-sail}'
         DB_PASSWORD: '${DB_PASSWORD:-password}'
         REDIS_HOST: redis
@@ -21,8 +21,20 @@ x-LarvelC-app: &LarvelC-app
         CACHE_STORE: redis
         QUEUE_CONNECTION: redis
         HEALTH_CHECK_REVERB: '${HEALTH_CHECK_REVERB:-true}'
+        REVERB_BACKEND_HOST: reverb
+        REVERB_BACKEND_PORT: 8080
+        REVERB_BACKEND_SCHEME: http
+        REVERB_BACKEND_PATH: '${REVERB_SERVER_PATH:-}'
+        REVERB_ALLOWED_ORIGINS: '${REVERB_ALLOWED_ORIGINS:-localhost}'
         HEALTH_REVERB_HOST: reverb
         HEALTH_REVERB_PORT: 8080
+        HEALTH_REVERB_SCHEME: http
+        HEALTH_REVERB_PATH: '${REVERB_SERVER_PATH:-}'
+        HEALTH_REVERB_ORIGIN: '${APP_URL:-http://localhost:8000}'
+        HEALTH_CHECK_WORKER: '${HEALTH_CHECK_WORKER:-true}'
+        HEALTH_CHECK_SCHEDULER: '${HEALTH_CHECK_SCHEDULER:-true}'
+        HEALTH_CHECK_BROADCAST_QUEUE: '${HEALTH_CHECK_BROADCAST_QUEUE:-true}'
+        HEALTH_BROADCAST_FAILURE_WINDOW: '${HEALTH_BROADCAST_FAILURE_WINDOW:-300}'
         XDEBUG_MODE: '${SAIL_XDEBUG_MODE:-off}'
         XDEBUG_CONFIG: '${SAIL_XDEBUG_CONFIG:-client_host=host.docker.internal}'
         IGNITION_LOCAL_SITES_PATH: '${PWD}'
@@ -38,36 +50,49 @@ x-LarvelC-app: &LarvelC-app
 
 services:
     laravel.test:
-        <<: *LarvelC-app
+        <<: *Laravel chat-app
         ports:
             - '${APP_PORT:-8000}:80'
             - '${VITE_PORT:-5173}:${VITE_PORT:-5173}'
 
     reverb:
-        <<: *LarvelC-app
+        <<: *Laravel chat-app
         command: php artisan reverb:start --host=0.0.0.0 --port=8080
         restart: unless-stopped
         ports:
             - '${REVERB_SERVER_FORWARD_PORT:-8080}:8080'
+        healthcheck:
+            test: ['CMD', 'php', '-r', '$$s=@fsockopen("127.0.0.1",8080); exit($$s?0:1);']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+            start_period: 5s
 
     worker:
-        <<: *LarvelC-app
-        command: php artisan queue:work redis --queue=broadcasts,default --sleep=1 --tries=3 --timeout=60 --max-time=3600
+        <<: *Laravel chat-app
+        command: php artisan queue:work redis --queue=broadcasts,default --sleep=1 --tries=3 --backoff=2,5,15 --timeout=60 --max-time=3600
         restart: unless-stopped
+        depends_on:
+            mysql:
+                condition: service_healthy
+            redis:
+                condition: service_healthy
+            reverb:
+                condition: service_healthy
 
     scheduler:
-        <<: *LarvelC-app
-        command: php artisan schedule:work
+        <<: *Laravel chat-app
+        command: sh -lc "php artisan schedule:run --no-interaction && php artisan schedule:work"
         restart: unless-stopped
 
     mysql:
-        image: 'mysql/mysql-server:8.0'
+        image: 'mysql:8.4'
         ports:
             - '${FORWARD_DB_PORT:-3306}:3306'
         environment:
             MYSQL_ROOT_PASSWORD: '${DB_PASSWORD:-password}'
             MYSQL_ROOT_HOST: '%'
-            MYSQL_DATABASE: '${DB_DATABASE:-LarvelC}'
+            MYSQL_DATABASE: '${DB_DATABASE:-Laravel chat}'
             MYSQL_USER: '${DB_USERNAME:-sail}'
             MYSQL_PASSWORD: '${DB_PASSWORD:-password}'
             MYSQL_ALLOW_EMPTY_PASSWORD: 0

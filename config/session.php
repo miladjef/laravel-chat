@@ -130,7 +130,7 @@ return [
 
     'cookie' => env(
         'SESSION_COOKIE',
-        Str::slug(env('APP_NAME', 'laravel'), '_').'_session'
+        Str::slug((string) env('APP_NAME', 'laravel')).'-session'
     ),
 
     /*
@@ -220,7 +220,7 @@ return [
     | Session Serialization
     |--------------------------------------------------------------------------
     |
-    | JSON avoids PHP object deserialization in session payloads. LarvelC Chat
+    | JSON avoids PHP object deserialization in session payloads. Laravel chat Chat
     | stores scalar session values only, so JSON is the safer default.
     |
     */

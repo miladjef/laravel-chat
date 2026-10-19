@@ -7,44 +7,106 @@ use Throwable;
 
 final class ChatHistory
 {
-    private const CACHE_KEY = 'chat:lobby:history:v1';
+    private const CACHE_KEY = 'chat:lobby:history:v2';
 
     public function recent(?int $limit = null): array
     {
-        $limit ??= (int) config('chat.history_limit', 50);
-        $messages = Cache::get(self::CACHE_KEY, []);
+        try {
+            $limit ??= (int) config('chat.history_limit', 50);
+            $entries = $this->prune($this->entries());
 
-        if (! is_array($messages)) {
+            if ($entries === []) {
+                Cache::forget(self::CACHE_KEY);
+
+                return [];
+            }
+
+            $this->store($entries);
+
+            return array_values(array_map(
+                static fn (array $entry): array => $entry['payload'],
+                array_slice($entries, -max(1, $limit)),
+            ));
+        } catch (Throwable) {
             return [];
         }
-
-        return array_values(array_slice($messages, -max(1, $limit)));
     }
 
     public function push(array $payload): void
     {
         $limit = max(1, (int) config('chat.history_limit', 50));
-        $ttl = now()->addMinutes(max(1, (int) config('chat.history_ttl_minutes', 30)));
+        $expiresAt = now()->addMinutes(max(1, (int) config('chat.history_ttl_minutes', 30)))->getTimestamp();
+
+        $mutate = function () use ($payload, $limit, $expiresAt): void {
+            $entries = $this->prune($this->entries());
+            $entries[] = [
+                'payload' => $payload,
+                'expires_at' => $expiresAt,
+            ];
+            $entries = array_values(array_slice($entries, -$limit));
+            $this->store($entries);
+        };
 
         try {
-            Cache::lock(self::CACHE_KEY.':lock', 3)->block(2, function () use ($payload, $limit, $ttl): void {
-                $messages = Cache::get(self::CACHE_KEY, []);
-                $messages = is_array($messages) ? $messages : [];
-                $messages[] = $payload;
-                $messages = array_values(array_slice($messages, -$limit));
-                Cache::put(self::CACHE_KEY, $messages, $ttl);
-            });
+            Cache::lock(self::CACHE_KEY.':lock', 3)->block(2, $mutate);
         } catch (Throwable) {
-            // Fall back to a non-atomic update; history must not block message delivery.
-            $messages = Cache::get(self::CACHE_KEY, []);
-            $messages = is_array($messages) ? $messages : [];
-            $messages[] = $payload;
-            Cache::put(self::CACHE_KEY, array_values(array_slice($messages, -$limit)), $ttl);
+            try {
+                $mutate();
+            } catch (Throwable) {
+                // History is best-effort. Message delivery must not depend on cache availability.
+            }
         }
     }
 
     public function clear(): void
     {
-        Cache::forget(self::CACHE_KEY);
+        try {
+            Cache::forget(self::CACHE_KEY);
+        } catch (Throwable) {
+            // Cleanup is best-effort when the cache backend is unavailable.
+        }
+    }
+
+    private function entries(): array
+    {
+        $entries = Cache::get(self::CACHE_KEY, []);
+
+        if (! is_array($entries)) {
+            return [];
+        }
+
+        return array_values(array_filter($entries, static function (mixed $entry): bool {
+            return is_array($entry)
+                && isset($entry['payload'], $entry['expires_at'])
+                && is_array($entry['payload'])
+                && is_numeric($entry['expires_at']);
+        }));
+    }
+
+    private function prune(array $entries): array
+    {
+        $now = now()->getTimestamp();
+
+        return array_values(array_filter(
+            $entries,
+            static fn (array $entry): bool => (int) $entry['expires_at'] > $now,
+        ));
+    }
+
+    private function store(array $entries): void
+    {
+        if ($entries === []) {
+            Cache::forget(self::CACHE_KEY);
+
+            return;
+        }
+
+        $latestExpiry = max(array_map(
+            static fn (array $entry): int => (int) $entry['expires_at'],
+            $entries,
+        ));
+        $seconds = max(1, $latestExpiry - now()->getTimestamp());
+
+        Cache::put(self::CACHE_KEY, $entries, $seconds);
     }
 }

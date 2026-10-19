@@ -79,7 +79,7 @@
 
 @script
 <script>
-    window.__LarvelCLobbyCleanup?.();
+    window.__Laravel chatLobbyCleanup?.();
 
     const chatListWrapper = document.getElementById('chat-list-wrapper');
     const chatList = document.getElementById('chat-list');
@@ -103,7 +103,7 @@
 
     applyAvatarColors();
 
-    const savedTheme = localStorage.getItem('LarvelC-theme');
+    const savedTheme = localStorage.getItem('Laravel chat-theme');
     if (savedTheme === 'light') document.documentElement.classList.remove('dark');
     if (savedTheme === 'dark') document.documentElement.classList.add('dark');
 
@@ -135,16 +135,16 @@
     startHeartbeat();
     updateScrollPosition();
 
-    window.__LarvelCLobbyCleanup = () => {
+    window.__Laravel chatLobbyCleanup = () => {
         if (heartbeatTimer) window.clearInterval(heartbeatTimer);
         messageForm?.removeEventListener('submit', submitMessage);
         realtimeConnection?.unbind('state_change', stateChangeHandler);
         realtimeConnection?.unbind('error', connectionErrorHandler);
         try { Echo.leave('lobby'); } catch (_) {}
-        window.__LarvelCLobbyCleanup = null;
+        window.__Laravel chatLobbyCleanup = null;
     };
 
-    document.addEventListener('livewire:navigating', () => window.__LarvelCLobbyCleanup?.(), { once: true });
+    document.addEventListener('livewire:navigating', () => window.__Laravel chatLobbyCleanup?.(), { once: true });
 
     async function submitMessage(event) {
         event.preventDefault();
@@ -201,14 +201,14 @@
 
         if (normalized === 'دارک' || normalized === 'تم دارک') {
             document.documentElement.classList.add('dark');
-            localStorage.setItem('LarvelC-theme', 'dark');
+            localStorage.setItem('Laravel chat-theme', 'dark');
             appendMessage(systemUser, 'تم شخصی شما روی حالت تیره قرار گرفت.', false, new Date().toISOString());
             return true;
         }
 
         if (normalized === 'لایت' || normalized === 'تم لایت') {
             document.documentElement.classList.remove('dark');
-            localStorage.setItem('LarvelC-theme', 'light');
+            localStorage.setItem('Laravel chat-theme', 'light');
             appendMessage(systemUser, 'تم شخصی شما روی حالت روشن قرار گرفت.', false, new Date().toISOString());
             return true;
         }

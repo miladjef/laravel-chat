@@ -1,5 +1,33 @@
 # Changelog
 
+## 2026-10-19
+
+Programmer: Milad Jafari Gavzan
+
+- Normalized Reverb allowed origins to hostnames.
+- Separated public browser Reverb endpoint from the internal Laravel broadcast endpoint.
+- Fixed Docker queued broadcasts so workers target the `reverb` service instead of their own loopback interface.
+- Added backend broadcast connection and request timeouts.
+- Updated Reverb configuration for server path, request size, activity timeout, connection limits and application rate limiting.
+- Disabled client-originated Reverb events because chat messages are server-authorized.
+- Changed cached history to enforce expiration per message.
+- Split registration and message throttling into identity or session limits plus a higher network abuse ceiling for NAT and CGNAT environments.
+- Hardened Laravel 13 cache deserialization with `serializable_classes=false`.
+- Improved display-name normalization for Arabic diacritics and tatweel and restricted accepted scripts to Latin and Arabic.
+- Added authenticated detailed readiness output and reduced public `/ready` output to a boolean state.
+- Replaced raw TCP Reverb readiness with a real WebSocket handshake using the configured app key and origin.
+- Added worker and scheduler heartbeat monitoring.
+- Updated Docker to MySQL 8.4 and added Reverb health dependency for the queue worker.
+- Updated CI to exercise queued broadcasting, Reverb, worker, scheduler, readiness and browser tests together.
+- Updated Laravel Echo, Vite, Playwright and Reverb version constraints.
+- Added regression tests for per-message history TTL, Reverb origin format, backend separation, client-event disabling and cache deserialization policy.
+- Raised the Laravel 13 minimum to `13.30` and Livewire 3 minimum to `3.8.10` to exclude known vulnerable older releases.
+- Added broadcast queue failure tracking to readiness and changed worker heartbeat to reflect the real queue loop.
+- Added a regression test for broadcast queue readiness and an E2E reconnect test.
+- Added `HEALTH_CHECK_BROADCAST_QUEUE` to Docker and CI service checks.
+- Updated GitHub Actions to current checkout and Node setup generations and added Dependabot for Composer, npm and Actions.
+- Aligned session, cache and Redis prefixes and session serialization with the Laravel 13 application skeleton.
+
 ## 2026-10-04
 
 Programmer: Milad Jafari Gavzan

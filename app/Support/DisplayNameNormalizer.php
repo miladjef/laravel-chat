@@ -39,13 +39,14 @@ final class DisplayNameNormalizer
         $value = trim($value);
 
         if (class_exists(\Normalizer::class)) {
-            $normalized = \Normalizer::normalize($value, \Normalizer::FORM_C);
+            $normalized = \Normalizer::normalize($value, \Normalizer::FORM_KC);
             if (is_string($normalized)) {
                 $value = $normalized;
             }
         }
 
         $value = strtr($value, self::CHARACTER_MAP);
+        $value = preg_replace('/[\x{0610}-\x{061A}\x{0640}\x{064B}-\x{065F}\x{0670}\x{06D6}-\x{06ED}]+/u', '', $value) ?? $value;
         $value = preg_replace('/[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{206F}\x{FEFF}]+/u', ' ', $value) ?? $value;
         $value = preg_replace('/\s+/u', ' ', $value) ?? $value;
 
