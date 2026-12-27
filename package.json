@@ -1,6 +1,6 @@
 {
     "$schema": "https://www.schemastore.org/package.json",
-    "name": "okkio-chat",
+    "name": "mych-chat",
     "private": true,
     "type": "module",
     "author": "Milad Jafari Gavzan",

@@ -149,7 +149,7 @@ final class ReadinessCheck
         $webSocketKey = base64_encode(random_bytes(16));
         $hostHeader = $port === 80 || $port === 443 ? $host : $host.':'.$port;
         $prefix = $serverPath !== '' ? '/'.$serverPath : '';
-        $path = $prefix.'/app/'.rawurlencode($appKey).'?protocol=7&client=okkio-health&version=1.0&flash=false';
+        $path = $prefix.'/app/'.rawurlencode($appKey).'?protocol=7&client=mych-health&version=1.0&flash=false';
         $request = implode("\r\n", [
             'GET '.$path.' HTTP/1.1',
             'Host: '.$hostHeader,

@@ -1,6 +1,6 @@
-# Okkio Chat
+# Laravel chat
 
-Okkio Chat یک تالار گفت‌وگوی بلادرنگ با شناسه موقت بر پایه Laravel 13، Livewire 3، Reverb، Redis و Vite است.
+Laravel chat یک تالار گفت‌وگوی بلادرنگ با شناسه موقت بر پایه Laravel 13، Livewire 3، Reverb، Redis و Vite است.
 
 Programmer: Milad Jafari Gavzan
 

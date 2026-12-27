@@ -1,6 +1,6 @@
 {
     "$schema": "https://getcomposer.org/schema.json",
-    "name": "miladjafarigavzan/okkio-chat",
+    "name": "miladjafarigavzan/mych-chat",
     "type": "project",
     "description": "Real-time chat with temporary identities built with Laravel, Livewire and Reverb.",
     "keywords": [

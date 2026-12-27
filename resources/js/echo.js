@@ -25,5 +25,5 @@ if (document.getElementById('chat-list') && import.meta.env.VITE_REVERB_APP_KEY)
         },
     });
 }
-window.okkioEchoInitialized = true;
-window.dispatchEvent(new Event('okkio:echo-ready'));
+window.mychEchoInitialized = true;
+window.dispatchEvent(new Event('mych:echo-ready'));

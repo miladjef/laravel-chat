@@ -79,7 +79,7 @@
 
 @script
 <script>
-    window.__okkioLobbyCleanup?.();
+    window.__mychLobbyCleanup?.();
 
     const chatListWrapper = document.getElementById('chat-list-wrapper');
     const chatList = document.getElementById('chat-list');
@@ -111,7 +111,7 @@
     applyAvatarColors();
 
     let savedTheme;
-    try { savedTheme = localStorage.getItem('okkio-theme'); } catch (_) {}
+    try { savedTheme = localStorage.getItem('mych-theme'); } catch (_) {}
     if (savedTheme === 'light') document.documentElement.classList.remove('dark');
     if (savedTheme === 'dark') document.documentElement.classList.add('dark');
 
@@ -142,27 +142,27 @@
             });
     }
 
-    if (window.Echo || window.okkioEchoInitialized) connectLobby();
-    else window.addEventListener('okkio:echo-ready', connectLobby, { once: true });
+    if (window.Echo || window.mychEchoInitialized) connectLobby();
+    else window.addEventListener('mych:echo-ready', connectLobby, { once: true });
 
     messageForm.addEventListener('submit', submitMessage);
     startHeartbeat();
     updateScrollPosition();
 
-    window.__okkioLobbyCleanup = () => {
+    window.__mychLobbyCleanup = () => {
         closed = true;
         generation++;
-        window.removeEventListener('okkio:echo-ready', connectLobby);
+        window.removeEventListener('mych:echo-ready', connectLobby);
         inputMessage.removeEventListener('input', trackDraft);
         if (heartbeatTimer) window.clearInterval(heartbeatTimer);
         messageForm?.removeEventListener('submit', submitMessage);
         realtimeConnection?.unbind('state_change', stateChangeHandler);
         realtimeConnection?.unbind('error', connectionErrorHandler);
         try { Echo.leave('lobby'); } catch (_) {}
-        window.__okkioLobbyCleanup = null;
+        window.__mychLobbyCleanup = null;
     };
 
-    document.addEventListener('livewire:navigating', () => window.__okkioLobbyCleanup?.(), { once: true });
+    document.addEventListener('livewire:navigating', () => window.__mychLobbyCleanup?.(), { once: true });
 
     async function submitMessage(event) {
         event.preventDefault();
@@ -246,14 +246,14 @@
 
         if (normalized === 'دارک' || normalized === 'تم دارک') {
             document.documentElement.classList.add('dark');
-            try { localStorage.setItem('okkio-theme', 'dark'); } catch (_) {}
+            try { localStorage.setItem('mych-theme', 'dark'); } catch (_) {}
             appendMessage(systemUser, 'تم شخصی شما روی حالت تیره قرار گرفت.', false, new Date().toISOString());
             return true;
         }
 
         if (normalized === 'لایت' || normalized === 'تم لایت') {
             document.documentElement.classList.remove('dark');
-            try { localStorage.setItem('okkio-theme', 'light'); } catch (_) {}
+            try { localStorage.setItem('mych-theme', 'light'); } catch (_) {}
             appendMessage(systemUser, 'تم شخصی شما روی حالت روشن قرار گرفت.', false, new Date().toISOString());
             return true;
         }
