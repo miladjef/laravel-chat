@@ -5,7 +5,7 @@ namespace App\Livewire;
 use App\Models\User;
 use App\Support\AnonymousClient;
 use App\Support\DisplayNameNormalizer;
-use Illuminate\Database\QueryException;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -28,6 +28,12 @@ class RegisterPage extends Component
 
     public function submit(): void
     {
+        if (auth()->check()) {
+            $this->redirectRoute('lobby');
+
+            return;
+        }
+
         $this->validate();
 
         if ($this->website !== '') {
@@ -37,7 +43,7 @@ class RegisterPage extends Component
         }
 
         $startedAt = (int) session()->get('guest_register_started_at', 0);
-        if ($startedAt > 0 && now()->getTimestamp() - $startedAt < 1) {
+        if ($startedAt <= 0 || now()->getTimestamp() - $startedAt < 1) {
             throw ValidationException::withMessages([
                 'display_name' => 'لطفاً دوباره تلاش کن.',
             ]);
@@ -56,7 +62,7 @@ class RegisterPage extends Component
         $sessionKey = 'guest-register:session:'.AnonymousClient::sessionFingerprint();
         $networkKey = 'guest-register:network:'.AnonymousClient::networkFingerprint();
         $sessionAttempts = max(1, (int) config('chat.register_session_attempts', 3));
-        $networkAttempts = max($sessionAttempts, (int) config('chat.register_network_attempts', 30));
+        $networkAttempts = max(1, (int) config('chat.register_network_attempts', 30));
         $decaySeconds = max(1, (int) config('chat.register_decay_seconds', 600));
 
         if (RateLimiter::tooManyAttempts($sessionKey, $sessionAttempts) || RateLimiter::tooManyAttempts($networkKey, $networkAttempts)) {
@@ -69,6 +75,12 @@ class RegisterPage extends Component
         RateLimiter::hit($networkKey, $decaySeconds);
 
         $normalizedBase = DisplayNameNormalizer::normalize($baseName);
+        if (! preg_match('/[\p{L}\p{N}]/u', $normalizedBase) || mb_strlen($normalizedBase) > 64) {
+            throw ValidationException::withMessages([
+                'display_name' => 'نام نمایشی باید دست‌کم یک حرف یا عدد داشته باشد.',
+            ]);
+        }
+
         $user = null;
 
         for ($attempt = 0; $attempt < 5; $attempt++) {
@@ -77,8 +89,8 @@ class RegisterPage extends Component
             $displayName = mb_substr($baseName, 0, max(1, $maxBaseLength)).$suffix;
             $normalizedName = DisplayNameNormalizer::normalize($displayName);
 
-            if ($normalizedName === '') {
-                $normalizedName = $normalizedBase !== '' ? $normalizedBase : Str::lower((string) Str::uuid());
+            if (mb_strlen($normalizedName) > 64) {
+                continue;
             }
 
             try {
@@ -89,10 +101,9 @@ class RegisterPage extends Component
                     'last_seen_at' => now(),
                 ]);
                 break;
-            } catch (QueryException $exception) {
-                if (! str_starts_with((string) $exception->getCode(), '23') || $attempt === 4) {
-                    throw $exception;
-                }
+            } catch (UniqueConstraintViolationException) {
+                // Retry a name collision. Other database errors must propagate.
+                continue;
             }
         }
 
@@ -103,9 +114,8 @@ class RegisterPage extends Component
         }
 
         auth()->login($user);
-        request()->session()->regenerate();
         session()->forget('guest_register_started_at');
 
-        $this->redirectRoute('lobby', navigate: true);
+        $this->redirectRoute('lobby');
     }
 }

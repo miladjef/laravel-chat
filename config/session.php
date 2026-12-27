@@ -220,7 +220,7 @@ return [
     | Session Serialization
     |--------------------------------------------------------------------------
     |
-    | JSON avoids PHP object deserialization in session payloads. Laravel chat Chat
+    | JSON avoids PHP object deserialization in session payloads. Okkio Chat
     | stores scalar session values only, so JSON is the safer default.
     |
     */

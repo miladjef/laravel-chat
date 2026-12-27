@@ -31,6 +31,6 @@ final class AnonymousClient
     {
         $key = (string) config('app.key', '');
 
-        return hash_hmac('sha256', $value, $key !== '' ? $key : 'Laravel chat-chat');
+        return hash_hmac('sha256', $value, $key !== '' ? $key : 'okkio-chat');
     }
 }

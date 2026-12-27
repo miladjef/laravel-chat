@@ -1,5 +1,8 @@
 name: CI
 
+permissions:
+    contents: read
+
 on:
     push:
     pull_request:
@@ -10,7 +13,7 @@ jobs:
         timeout-minutes: 20
 
         steps:
-            - uses: actions/checkout@v4
+            - uses: actions/checkout@v7
 
             - name: Setup PHP
               uses: shivammathur/setup-php@v2
@@ -20,20 +23,27 @@ jobs:
                   coverage: none
 
             - name: Setup Node
-              uses: actions/setup-node@v4
+              uses: actions/setup-node@v7
               with:
                   node-version: '22'
+                  package-manager-cache: false
 
             - name: Install PHP dependencies
               run: composer install --no-interaction --prefer-dist --no-progress
 
             - name: Install frontend dependencies
-              run: |
-                  if [ -f package-lock.json ]; then npm ci; else npm install --ignore-scripts; fi
+              run: npm ci
 
             - name: Configure application
               run: |
                   cp .env.example .env
+                  touch database/database.sqlite
+                  sed -i 's/^QUEUE_CONNECTION=.*/QUEUE_CONNECTION=database/' .env
+                  sed -i 's/^HEALTH_CHECK_REVERB=.*/HEALTH_CHECK_REVERB=true/' .env
+                  sed -i 's/^HEALTH_CHECK_WORKER=.*/HEALTH_CHECK_WORKER=true/' .env
+                  sed -i 's/^HEALTH_CHECK_SCHEDULER=.*/HEALTH_CHECK_SCHEDULER=true/' .env
+                  sed -i 's/^HEALTH_CHECK_BROADCAST_QUEUE=.*/HEALTH_CHECK_BROADCAST_QUEUE=true/' .env
+                  sed -i 's/^HEALTH_DETAILS_TOKEN=.*/HEALTH_DETAILS_TOKEN=ci-health-token/' .env
                   php artisan key:generate
                   php artisan migrate --force
 
@@ -61,7 +71,21 @@ jobs:
               run: |
                   php artisan serve --host=127.0.0.1 --port=8000 > storage/logs/ci-http.log 2>&1 &
                   php artisan reverb:start --host=127.0.0.1 --port=8080 > storage/logs/ci-reverb.log 2>&1 &
+                  php artisan queue:work database --queue=broadcasts,default --sleep=1 --tries=3 --timeout=60 > storage/logs/ci-worker.log 2>&1 &
+                  php artisan schedule:work > storage/logs/ci-scheduler.log 2>&1 &
                   for i in {1..30}; do curl -fsS http://localhost:8000/auth >/dev/null && break; sleep 1; done
+                  php artisan schedule:run --no-interaction
+                  for i in {1..20}; do
+                      if curl -fsS http://localhost:8000/ready | grep -q '"ok":true'; then break; fi
+                      sleep 1
+                  done
+                  curl -fsS http://localhost:8000/ready
+                  curl -fsS -H 'Authorization: Bearer ci-health-token' http://localhost:8000/ready/details
 
             - name: Browser tests
               run: npm run test:e2e
+
+            - name: Verify services after browser tests
+              run: |
+                  curl -fsS http://localhost:8000/ready | grep -q '"ok":true'
+                  curl -fsS -H 'Authorization: Bearer ci-health-token' http://localhost:8000/ready/details | grep -q '"broadcast_queue":"ok"'

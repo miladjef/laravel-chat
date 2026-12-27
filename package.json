@@ -1,6 +1,6 @@
 {
     "$schema": "https://www.schemastore.org/package.json",
-    "name": "Laravel chat-chat",
+    "name": "okkio-chat",
     "private": true,
     "type": "module",
     "author": "Milad Jafari Gavzan",

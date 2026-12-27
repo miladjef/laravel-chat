@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-27
+
+Programmer: Milad Jafari Gavzan
+
+- Fixed Reverb rejecting subscriptions when environment variables supplied a string decay interval. Use UUIDs for presence membership.
+- Delay the send button until subscription succeeds. Clear stale presence on disconnect and recover retained messages on rejoin.
+- Keep edits made while a send is pending. Reject invisible messages and names, handle server validation, and count Unicode code points consistently.
+- Avoid overwriting concurrent history writes during reads and lock contention. Recheck inactivity before deleting guest accounts.
+- Apply network limits independently, refresh session state after registration, and load trusted proxies during request handling.
+- Isolate readiness from web sessions. Check the actual Reverb acknowledgement, broadcasts worker and subsecond failure ordering.
+- Include Composer and npm lock files, deployment notes, and expanded PHP and Chromium coverage.
+
 ## 2026-10-19
 
 Programmer: Milad Jafari Gavzan
@@ -30,7 +42,7 @@ Programmer: Milad Jafari Gavzan
 
 ## 2026-10-04
 
-Programmer: Miladjef
+Programmer: Milad Jafari Gavzan
 
 - Added trusted host and trusted proxy configuration.
 - Added temporary-presence heartbeat and stale-user protection.

@@ -11,6 +11,7 @@ use App\Support\AnonymousClient;
 use App\Support\ChatHistory;
 use App\Support\DisplayNameNormalizer;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
@@ -37,20 +38,29 @@ class ApplicationFlowTest extends TestCase
 
     public function test_layout_contains_csrf_and_noindex_metadata(): void
     {
-        $this->get('/auth')
+        $response = $this->get('/auth')
             ->assertOk()
             ->assertSee('name="csrf-token"', false)
             ->assertSee('name="robots" content="noindex,nofollow,noarchive"', false)
-            ->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive')
-            ->assertHeader('Cache-Control', 'no-store, private, max-age=0');
-    }
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
 
+        foreach (['private', 'no-store', 'max-age'] as $directive) {
+            $this->assertTrue($response->headers->hasCacheControlDirective($directive));
+        }
+        $this->assertSame('0', (string) $response->headers->getCacheControlDirective('max-age'));
+    }
 
     public function test_untrusted_host_is_rejected(): void
     {
-        $this->withHeader('Host', 'evil.example')
-            ->get('/auth')
-            ->assertStatus(400);
+        // Laravel turns off TrustHosts in the testing environment.
+        $this->app['env'] = 'production';
+        try {
+            $this->get('http://evil.example/auth')->assertStatus(400);
+            $this->get('http://localhost/auth')->assertOk();
+        } finally {
+            $this->app['env'] = 'testing';
+            Request::setTrustedHosts([]);
+        }
     }
 
     public function test_readiness_endpoint_checks_database_and_cache(): void
@@ -79,22 +89,6 @@ class ApplicationFlowTest extends TestCase
 
     public function test_authenticated_user_can_authorize_lobby_presence_channel(): void
     {
-        config([
-            'broadcasting.default' => 'reverb',
-            'broadcasting.connections.reverb' => [
-                'driver' => 'reverb',
-                'key' => 'test-key',
-                'secret' => 'test-secret',
-                'app_id' => 'test-app',
-                'options' => [
-                    'host' => '127.0.0.1',
-                    'port' => 8080,
-                    'scheme' => 'http',
-                    'useTLS' => false,
-                ],
-            ],
-        ]);
-
         $user = User::factory()->create();
 
         $response = $this->actingAs($user)
@@ -106,6 +100,7 @@ class ApplicationFlowTest extends TestCase
             ->assertJsonStructure(['auth', 'channel_data']);
 
         $channelData = json_decode((string) $response->json('channel_data'), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame($user->uuid, $channelData['user_id']);
         $this->assertSame($user->uuid, $channelData['user_info']['uuid']);
         $this->assertSame($user->display_name, $channelData['user_info']['display_name']);
         $this->assertArrayNotHasKey('avatar', $channelData['user_info']);
@@ -113,22 +108,6 @@ class ApplicationFlowTest extends TestCase
 
     public function test_guest_cannot_authorize_lobby_presence_channel(): void
     {
-        config([
-            'broadcasting.default' => 'reverb',
-            'broadcasting.connections.reverb' => [
-                'driver' => 'reverb',
-                'key' => 'test-key',
-                'secret' => 'test-secret',
-                'app_id' => 'test-app',
-                'options' => [
-                    'host' => '127.0.0.1',
-                    'port' => 8080,
-                    'scheme' => 'http',
-                    'useTLS' => false,
-                ],
-            ],
-        ]);
-
         $this->post('/broadcasting/auth', [
             'channel_name' => 'presence-lobby',
             'socket_id' => '123.456',
@@ -170,7 +149,6 @@ class ApplicationFlowTest extends TestCase
         $this->assertStringStartsWith('علی ', $created->display_name);
         $this->assertNotSame(DisplayNameNormalizer::normalize('علي'), $created->normalized_name);
     }
-
 
     public function test_display_name_normalization_removes_arabic_diacritics_and_tatweel(): void
     {
@@ -399,17 +377,18 @@ class ApplicationFlowTest extends TestCase
             'health.broadcast_failure_window_seconds' => 300,
         ]);
 
-        Cache::put('health:broadcast:last_failure', now()->getTimestamp(), now()->addDay());
+        $second = now()->getTimestamp();
+        Cache::put('health:broadcast:last_success', $second + 0.1, now()->addDay());
+        Cache::put('health:broadcast:last_failure', $second + 0.2, now()->addDay());
 
         $this->getJson('/ready')
             ->assertStatus(503)
             ->assertExactJson(['ok' => false]);
 
-        Cache::put('health:broadcast:last_success', now()->getTimestamp(), now()->addDay());
+        Cache::put('health:broadcast:last_success', $second + 0.3, now()->addDay());
 
         $this->getJson('/ready')
             ->assertOk()
             ->assertExactJson(['ok' => true]);
     }
-
 }

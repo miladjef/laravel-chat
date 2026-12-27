@@ -6,7 +6,11 @@ use App\Support\DisplayNameNormalizer;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property Carbon|null $last_seen_at
+ */
 class User extends Authenticatable
 {
     use HasFactory, Notifiable;
@@ -30,6 +34,11 @@ class User extends Authenticatable
                 $user->normalized_name = DisplayNameNormalizer::normalize((string) $user->display_name);
             }
         });
+    }
+
+    public function getAuthIdentifierForBroadcasting(): string
+    {
+        return $this->uuid;
     }
 
     protected function casts(): array

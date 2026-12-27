@@ -19,8 +19,7 @@ class ChatMessageSent implements ShouldBroadcast
         public readonly array $user,
         public readonly string $message,
         public readonly string $sentAt,
-    ) {
-    }
+    ) {}
 
     public static function fromUser(User $user, string $message): self
     {

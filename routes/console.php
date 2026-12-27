@@ -11,7 +11,7 @@ Schedule::call(static fn (): int => app(CleanupStaleGuests::class)())
     ->withoutOverlapping();
 
 Schedule::call(static function (): void {
-    Cache::put('health:scheduler:last_seen', now()->getTimestamp(), now()->addMinutes(5));
+    Cache::put('health:scheduler:last_seen', now()->getTimestamp(), now()->addSeconds(max(300, (int) config('health.heartbeat_max_age_seconds') + 60)));
 })
     ->everyMinute()
     ->name('scheduler-heartbeat')

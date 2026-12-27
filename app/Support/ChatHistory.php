@@ -15,14 +15,7 @@ final class ChatHistory
             $limit ??= (int) config('chat.history_limit', 50);
             $entries = $this->prune($this->entries());
 
-            if ($entries === []) {
-                Cache::forget(self::CACHE_KEY);
-
-                return [];
-            }
-
-            $this->store($entries);
-
+            // Reading an old snapshot must never overwrite concurrent writes.
             return array_values(array_map(
                 static fn (array $entry): array => $entry['payload'],
                 array_slice($entries, -max(1, $limit)),
@@ -50,20 +43,17 @@ final class ChatHistory
         try {
             Cache::lock(self::CACHE_KEY.':lock', 3)->block(2, $mutate);
         } catch (Throwable) {
-            try {
-                $mutate();
-            } catch (Throwable) {
-                // History is best-effort. Message delivery must not depend on cache availability.
-            }
+            // If the lock or cache is unavailable, preserve the existing history.
+            // Broadcasting already happened and does not depend on this write.
         }
     }
 
     public function clear(): void
     {
         try {
-            Cache::forget(self::CACHE_KEY);
+            Cache::lock(self::CACHE_KEY.':lock', 3)->block(2, static fn () => Cache::forget(self::CACHE_KEY));
         } catch (Throwable) {
-            // Cleanup is best-effort when the cache backend is unavailable.
+            // Cleanup is best effort.
         }
     }
 

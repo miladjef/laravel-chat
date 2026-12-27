@@ -4,6 +4,7 @@ namespace App\Support;
 
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Ratchet\RFC6455\Messaging\Frame;
 use Throwable;
 
 final class ReadinessCheck
@@ -16,7 +17,11 @@ final class ReadinessCheck
         ];
 
         if ((bool) config('health.check_reverb', false)) {
-            $checks['reverb'] = $this->reverb();
+            try {
+                $checks['reverb'] = $this->reverb();
+            } catch (Throwable) {
+                $checks['reverb'] = false;
+            }
         }
 
         if ((bool) config('health.check_worker', false)) {
@@ -90,13 +95,13 @@ final class ReadinessCheck
             }
 
             $success = Cache::get('health:broadcast:last_success');
-            if (is_numeric($success) && (int) $success >= (int) $failure) {
+            if (is_numeric($success) && (float) $success >= (float) $failure) {
                 return true;
             }
 
             $window = max(60, (int) config('health.broadcast_failure_window_seconds', 300));
 
-            return now()->getTimestamp() - (int) $failure > $window;
+            return now()->getTimestamp() - (float) $failure > $window;
         } catch (Throwable) {
             return false;
         }
@@ -107,12 +112,14 @@ final class ReadinessCheck
         $host = (string) config('health.reverb_host', '127.0.0.1');
         $port = (int) config('health.reverb_port', 8080);
         $scheme = strtolower((string) config('health.reverb_scheme', 'http'));
-        $timeout = (float) config('health.socket_timeout_seconds', 1.0);
+        $timeout = max(0.1, min(5.0, (float) config('health.socket_timeout_seconds', 1.0)));
+        $deadline = microtime(true) + $timeout;
         $appKey = (string) config('reverb.apps.apps.0.key', '');
         $origin = (string) config('health.reverb_origin', config('app.url', 'http://localhost'));
         $serverPath = trim((string) config('health.reverb_path', ''), '/');
 
-        if ($host === '' || $port < 1 || $appKey === '') {
+        if ($host === '' || $port < 1 || $port > 65535 || $appKey === ''
+            || preg_match('/[\r\n]/', $host.$origin.$serverPath)) {
             return false;
         }
 
@@ -142,7 +149,7 @@ final class ReadinessCheck
         $webSocketKey = base64_encode(random_bytes(16));
         $hostHeader = $port === 80 || $port === 443 ? $host : $host.':'.$port;
         $prefix = $serverPath !== '' ? '/'.$serverPath : '';
-        $path = $prefix.'/app/'.rawurlencode($appKey).'?protocol=7&client=Laravel chat-health&version=1.0&flash=false';
+        $path = $prefix.'/app/'.rawurlencode($appKey).'?protocol=7&client=okkio-health&version=1.0&flash=false';
         $request = implode("\r\n", [
             'GET '.$path.' HTTP/1.1',
             'Host: '.$hostHeader,
@@ -155,10 +162,69 @@ final class ReadinessCheck
             '',
         ]);
 
-        @fwrite($socket, $request);
-        $statusLine = @fgets($socket, 512);
-        fclose($socket);
+        try {
+            if (@fwrite($socket, $request) !== strlen($request)) {
+                return false;
+            }
 
-        return is_string($statusLine) && str_contains($statusLine, ' 101 ');
+            return $this->handshakeAccepted($socket, $webSocketKey, $deadline);
+        } finally {
+            fclose($socket);
+        }
+    }
+
+    /** @param resource $socket */
+    private function handshakeAccepted($socket, string $key, float $deadline): bool
+    {
+        $buffer = '';
+        $frame = new Frame;
+        $upgraded = false;
+        $received = 0;
+
+        while ($received < 16384 && ($remaining = $deadline - microtime(true)) > 0) {
+            $seconds = (int) $remaining;
+            stream_set_timeout($socket, $seconds, max(1, (int) (($remaining - $seconds) * 1000000)));
+            $chunk = @fread($socket, 4096);
+            if ($chunk === false || $chunk === '') {
+                return false;
+            }
+            $received += strlen($chunk);
+
+            if (! $upgraded) {
+                $buffer .= $chunk;
+                if (! str_contains($buffer, "\r\n\r\n")) {
+                    continue;
+                }
+
+                [$headers, $chunk] = explode("\r\n\r\n", $buffer, 2);
+                $expected = base64_encode(sha1($key.'258EAFA5-E914-47DA-95CA-C5AB0DC85B11', true));
+                if (! preg_match('~^HTTP/1\\.1 101(?: |\r)~', $headers)
+                    || ! preg_match('/^Sec-WebSocket-Accept:[ \t]*(\S+)/mi', $headers, $match)
+                    || ! hash_equals($expected, $match[1])) {
+                    return false;
+                }
+                $upgraded = true;
+            }
+
+            $frame->addBuffer($chunk);
+            if (! $frame->isCoalesced()) {
+                continue;
+            }
+
+            if ($frame->isMasked() || ! $frame->isFinal() || $frame->getOpcode() !== Frame::OP_TEXT) {
+                return false;
+            }
+
+            // Reverb can reject the key or origin after returning HTTP 101.
+            $payload = json_decode($frame->getPayload(), true, 16, JSON_THROW_ON_ERROR);
+            if (($payload['event'] ?? '') !== 'pusher:connection_established') {
+                return false;
+            }
+            $data = json_decode($payload['data'] ?? '', true, 16, JSON_THROW_ON_ERROR);
+
+            return is_string($data['socket_id'] ?? null) && $data['socket_id'] !== '';
+        }
+
+        return false;
     }
 }

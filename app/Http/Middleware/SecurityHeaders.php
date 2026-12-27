@@ -22,7 +22,7 @@ class SecurityHeaders
         $response->headers->set('X-Permitted-Cross-Domain-Policies', 'none');
         $response->headers->set('X-Robots-Tag', 'noindex, nofollow, noarchive');
 
-        if ($request->routeIs('lobby', 'login')) {
+        if ($request->routeIs('lobby', 'login', 'ready', 'ready.details') || $request->hasHeader('X-Livewire')) {
             $response->headers->set('Cache-Control', 'no-store, private, max-age=0');
             $response->headers->set('Pragma', 'no-cache');
         }

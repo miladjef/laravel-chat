@@ -1,8 +1,24 @@
-# Laravel Chat
+# Okkio Chat
 
-Laravel Chat یک تالار گفت‌وگوی بلادرنگ با شناسه موقت بر پایه Laravel 13، Livewire 3، Reverb، Redis و Vite است.
+Okkio Chat یک تالار گفت‌وگوی بلادرنگ با شناسه موقت بر پایه Laravel 13، Livewire 3، Reverb، Redis و Vite است.
 
-Programmer: miladjef
+Programmer: Milad Jafari Gavzan
+
+## ارتقای نسخهٔ ۲۰۲۶۱۲۲۷
+
+این اصلاحیه ساختار پایگاه داده را تغییر نمی‌دهد. هنگام ارتقا، فایل .env، کلید برنامه، پایگاه داده و پوشهٔ storage سرور را حفظ کنید. بسته شامل دادهٔ آزمایشی یا پایگاه داده نیست. وابستگی‌ها را با دستورهای بخش استقرار نصب کنید و پس از ساخت رابط، کش تنظیمات، مسیرها و نماها را به‌روز کنید.
+
+~~~bash
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+php artisan queue:restart
+php artisan reverb:restart
+~~~
+
+اگر پردازش‌ها زیر نظر مدیر سرویس نیستند، پس از توقف آن‌ها را دوباره اجرا کنید. پس از ارتقا، صفحهٔ تالار را تازه‌سازی کنید تا همهٔ کاربران با شناسهٔ UUID در فهرست افراد حاضر دیده شوند. در نسخهٔ قبل شمارهٔ داخلی حساب نیز در اطلاعات عضویت شبکه ارسال می‌شد.
+
+مرورگر پس از تأیید عضویت در تالار، دکمهٔ ارسال را فعال می‌کند و پیام‌های اخیر را دوباره می‌خواند. اگر قطعی بیشتر از زمان نگهداری تاریخچه طول بکشد یا تعداد پیام‌ها از سقف تاریخچه بگذرد، همهٔ پیام‌ها بازیابی نمی‌شوند. اگر قفل کش در دو ثانیه به دست نیاید، برنامه پیام زنده را پخش می‌کند و از نوشتن آن در تاریخچه صرف‌نظر می‌کند.
 
 ## وضعیت فعلی
 
@@ -96,7 +112,7 @@ Livewire 3 برای evaluator سمت کلاینت به سیاست CSP سازگا
 
 ## پیش‌نیازها
 
-- PHP 8.3 یا بالاتر
+- PHP 8.3 یا بالاتر با افزونه‌های intl و mbstring و درایور PDO متناسب با پایگاه داده. برای اتصال پیش‌فرض به Redis افزونهٔ phpredis را نصب کنید.
 - Composer 2
 - Node.js 22.12 یا بالاتر
 - npm
@@ -107,10 +123,11 @@ Livewire 3 برای evaluator سمت کلاینت به سیاست CSP سازگا
 
 ```bash
 cp .env.example .env
+touch database/database.sqlite
 composer install
 php artisan key:generate
 php artisan migrate
-npm install
+npm ci
 npm run build
 php artisan test
 ```
@@ -125,23 +142,9 @@ npm run dev
 
 در تنظیم توسعه `QUEUE_CONNECTION=sync` است تا Broadcast بدون Worker جدا اجرا شود.
 
-## Lock files
+## استقرار
 
-این آرشیو `composer.lock` و `package-lock.json` ندارد، چون محیط تولید این بسته به Registryهای Composer و npm دسترسی نداشت. پس از نخستین نصب موفق روی سیستم دارای دسترسی به Packagist و npm، فایل‌ها را تولید و در مخزن ثبت کنید:
-
-```bash
-composer update
-npm install
-```
-
-سپس این دو فایل باید در مخزن باشند:
-
-```text
-composer.lock
-package-lock.json
-```
-
-پس از ثبت Lock Fileها، Deployment با فرمان‌های زیر انجام شود:
+بسته نسخهٔ وابستگی‌ها را در فایل‌های composer.lock و package-lock.json ثبت می‌کند. در سرور مقصد ابتدا تنظیمات دامنه و Reverb را آماده کنید تا Vite مقادیر درست را در فایل‌های مرورگر قرار دهد.
 
 ```bash
 composer install --no-dev --classmap-authoritative
@@ -237,7 +240,7 @@ Docker Compose شامل این سرویس‌هاست:
 ```bash
 ./vendor/bin/sail up -d
 ./vendor/bin/sail artisan migrate
-./vendor/bin/sail npm install
+./vendor/bin/sail npm ci
 ./vendor/bin/sail npm run build
 ./vendor/bin/sail artisan test
 ```
@@ -254,7 +257,7 @@ Worker پس از سالم شدن سرویس Reverb شروع می‌شود. Backe
 {"ok":true}
 ```
 
-با فعال بودن Health Checkها، وضعیت Database، Cache، Reverb، Worker، Scheduler و آخرین نتیجه Queue مربوط به Broadcast روی مقدار `ok` اثر دارد. Reverb با WebSocket handshake واقعی و App Key بررسی می‌شود، نه با تست خام TCP.
+با فعال بودن Health Checkها، وضعیت Database، Cache، Reverb، Worker، Scheduler و آخرین نتیجه Queue مربوط به Broadcast روی مقدار `ok` اثر دارد. Reverb پس از تأیید پاسخ WebSocket و دریافت رویداد pusher:connection_established با شناسه اتصال معتبر، وضعیت سالم می‌گیرد.
 
 جزئیات سرویس‌ها از مسیر `/ready/details` دریافت می‌شود و Bearer Token لازم دارد:
 
